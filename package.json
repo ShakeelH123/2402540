@@ -1,0 +1,18 @@
+{
+  "name": "2402540-webapp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ESLint security scanning for the front-end code (Q6)",
+  "scripts": {
+    "lint": "eslint webapp/static",
+    "lint:report": "eslint webapp/static -f json -o eslint-report.json"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.13.0",
+    "eslint": "^9.13.0",
+    "eslint-plugin-no-unsanitized": "^4.1.2",
+    "eslint-plugin-security": "^3.0.1",
+    "globals": "^15.11.0"
+  },
+  "type": "module"
+}
