@@ -210,3 +210,121 @@ usual cause; `docker ps -a` will show them. To move a port, change the
 sudo docker-compose down      # stop
 sudo docker-compose down -v   # stop and delete the database + git volumes
 ```
+
+---
+
+## Q5 — GitHub Actions: integration, dependency check and UI testing
+
+`.github/workflows/ci.yml` runs four jobs.
+
+| Job | What it does |
+|---|---|
+| `dependency-check` | `pip-audit` against `webapp/requirements.txt`, `npm audit`, and an OWASP Dependency-Check SCA report uploaded as an artifact |
+| `eslint-security` | Q6 — see below |
+| `integration` | policy unit tests, then brings up `web`, `web-http` and `db` and runs 12 pytest integration tests against the HTTP listener; also asserts the corpus row count and that accounts land in table `2402540` |
+| `ui-tests` | Playwright drives Chromium against **http://127.0.0.1:8080**, covering the login form, client-side validation, server-side rejection, welcome page, logout and account creation |
+
+The UI and integration tests run **over HTTP**, as the question requires. The
+`web-http` service exists for exactly this: driving a headless browser through
+a self-signed certificate is needlessly fragile, so the tests use the plain
+listener while real users get the HTTPS one on 443.
+
+To run this in your own GitHub account:
+
+```bash
+git remote add origin https://github.com/<your-account>/2402540.git
+git push -u origin main
+```
+
+Actions runs automatically on push; it can also be started by hand from the
+**Actions** tab (`workflow_dispatch`).
+
+Locally:
+
+```bash
+python webapp/tests/test_policy.py                       # unit
+python -m pytest webapp/tests/test_integration.py -v     # integration
+python -m pytest webapp/tests/test_ui.py -v              # UI
+```
+
+## Q6 — ESLint security scanning
+
+The `eslint-security` job runs ESLint 9 with two security plugins, configured
+in `eslint.config.js`:
+
+* **eslint-plugin-security** — insecure patterns (`eval`, unsafe regular
+  expressions, non-literal `require`/`fs`, and similar)
+* **eslint-plugin-no-unsanitized** — DOM XSS sinks such as `innerHTML`
+
+The build fails on any finding (`--max-warnings 0`) and the JSON report is
+uploaded as an artifact.
+
+```bash
+npm ci && npm run lint
+```
+
+## Q7 — SonarQube
+
+| Item | Value |
+|---|---|
+| URL | **https://127.0.0.1:9000** |
+| Username | `admin` |
+| Password | `2402540@SIT.singaporetech.edu.sg` |
+
+Three services implement this:
+
+* `sonarqube` — SonarQube LTS Community, using a `sonarqube` database on the
+  existing PostgreSQL instance (created by `db/init/00-sonar-db.sql`)
+* `sonar-proxy` — nginx terminating TLS on 9000 with the same self-signed
+  certificate, because SonarQube itself only speaks HTTP
+* `sonar-init` — one-shot side-car that waits for status `UP` and changes the
+  administrator password from the default `admin` to the required one; it is
+  idempotent and verifies the result
+
+SonarQube is heavy: allow **3–5 minutes** on first start and give Docker at
+least 4 GB of memory. On Linux, Elasticsearch needs
+`sudo sysctl -w vm.max_map_count=262144`; Docker Desktop on Windows already
+sets this.
+
+## Q8 — Local SonarQube scan of the web application
+
+```bash
+./scripts/sonar-scan.sh          # Linux / macOS / Git Bash
+.\scripts\sonar-scan.ps1         # Windows PowerShell
+```
+
+The script waits for SonarQube, generates an analysis token through the API,
+then runs `sonarsource/sonar-scanner-cli` on the compose network.
+`sonar-project.properties` scopes the analysis to `webapp/` — the application
+written in Q4 — with `webapp/tests` declared as test sources.
+
+Results: **https://127.0.0.1:9000/dashboard?id=2402540-webapp**
+
+## Q9 — Remediation
+
+The code was written against the scanners and several issues were found and
+fixed during development rather than being left for the final scan:
+
+| Issue | Where | Fix |
+|---|---|---|
+| DOM XSS sink — error messages written with `innerHTML` | `webapp/static/policy.js` | rebuilt with `createElement` + `textContent`; caught by `no-unsanitized/property` |
+| Hard-coded fallback secret (`"change-me"`) | `webapp/app.py` | `os.environ["SECRET_KEY"]` — the app refuses to start without one |
+| Container ran as root | `webapp/Dockerfile` | dedicated `appuser` (UID 10001) on unprivileged ports 8443/8080, published as 443/8080 |
+| Unused export flagged by ESLint | `webapp/static/policy.js` | script self-initialises from a `data-errors` attribute, removing the inline `<script>` from the templates |
+| Session cookie unusable over the HTTP test listener | `webapp/app.py` | `SESSION_COOKIE_SECURE` defaults to **true**; only the test-only HTTP service overrides it |
+
+Re-run the scan after any change:
+
+```bash
+./scripts/sonar-scan.sh
+```
+
+Two notes on reading the dashboard:
+
+1. **Security hotspots are not defects.** SonarQube asks a human to confirm
+   the context. Any hotspot raised here should be reviewed in
+   **Project → Security Hotspots** and marked *Safe* with a justification —
+   for example, `/welcome` displaying the password is required by Q4(h), and
+   the password is never persisted (Q4(i) stores only username and timestamp).
+2. If the scan does raise something new, fix the code and re-run the same
+   script; the dashboard updates in place.

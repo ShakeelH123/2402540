@@ -5,13 +5,23 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Runtime data (the git server uses a named docker volume, not a bind mount)
-data/
-*.log
+# Node / ESLint (Q6)
+node_modules/
+eslint-report.json
+package-lock.json
+
+# SonarQube scanner working directory (Q8)
+.scannerwork/
+reports/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
 
 # Build output
 2402540.zip
 
-# NOTE: certs/ and auth/ are intentionally COMMITTED so that
-# "sudo docker-compose up" works without any preparation step.
-# In a real production repository these would never be committed.
+# NOTE: certs/ is intentionally COMMITTED so that "sudo docker-compose up"
+# works without any preparation step. In a real production repository the
+# private key would never be committed.
