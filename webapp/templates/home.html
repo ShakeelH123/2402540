@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block heading %}Login{% endblock %}
+{% block content %}
+<ul class="errors" id="errors">
+  {% for e in errors or [] %}<li>{{ e }}</li>{% endfor %}
+</ul>
+
+<form id="login-form" method="post" action="{{ url_for('login') }}">
+  <label for="username">Username</label>
+  <input id="username" name="username" value="{{ username or '' }}" required>
+
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" required>
+
+  <button type="submit">Login</button>
+</form>
+
+<p><a href="{{ url_for('register') }}">Create an account</a></p>
+
+<p>Password policy: {{ min }}-{{ max }} characters, any characters allowed
+   (including spaces), must not be a commonly used password.</p>
+
+<script src="{{ url_for('static', filename='policy.js') }}"></script>
+<script>attach("login-form", "errors");</script>
+{% endblock %}

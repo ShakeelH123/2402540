@@ -1,0 +1,107 @@
+"""2402540 - Secure Software Development assignment web application."""
+
+import os
+import time
+
+import psycopg2
+from flask import Flask, redirect, render_template, request, session, url_for
+
+from policy import MAX_LENGTH, MIN_LENGTH, check_password
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "change-me")
+app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,
+                  SESSION_COOKIE_SAMESITE="Lax")
+
+DB = dict(host=os.environ.get("PGHOST", "db"),
+          dbname=os.environ.get("PGDATABASE", "appdb"),
+          user=os.environ.get("PGUSER", "appuser"),
+          password=os.environ.get("PGPASSWORD", ""))
+
+
+def connect(retries=30):
+    """Connect to PostgreSQL, waiting for it to accept connections."""
+    for attempt in range(retries):
+        try:
+            return psycopg2.connect(**DB)
+        except psycopg2.OperationalError:
+            if attempt == retries - 1:
+                raise
+            time.sleep(2)
+
+
+def is_common(password):
+    """True if the password is in the NCSC 100k most-common-passwords table."""
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM common_passwords WHERE password = %s LIMIT 1",
+                    (password,))
+        return cur.fetchone() is not None
+
+
+def record_user(username):
+    """Log the new account in table 2402540 (username + creation time only)."""
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute('INSERT INTO "2402540" (username) VALUES (%s) '
+                    "ON CONFLICT (username) DO NOTHING", (username,))
+
+
+def validate(username, password):
+    return check_password(password, username, is_common)
+
+
+@app.route("/")
+def home():
+    return render_template("home.html", min=MIN_LENGTH, max=MAX_LENGTH)
+
+
+@app.post("/login")
+def login():
+    username = request.form.get("username", "")
+    password = request.form.get("password", "")
+    errors = validate(username, password)
+    if errors:
+        # Requirement (g): stay on the home page when the policy is not met.
+        return render_template("home.html", errors=errors, username=username,
+                               min=MIN_LENGTH, max=MAX_LENGTH), 400
+    session["username"] = username
+    session["password"] = password
+    return redirect(url_for("welcome"))
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "GET":
+        return render_template("register.html", min=MIN_LENGTH, max=MAX_LENGTH)
+
+    username = request.form.get("username", "").strip()
+    password = request.form.get("password", "")
+    errors = validate(username, password)
+    if not username:
+        errors.append("Username is required.")
+    if errors:
+        return render_template("register.html", errors=errors, username=username,
+                               min=MIN_LENGTH, max=MAX_LENGTH), 400
+
+    record_user(username)
+    session["username"] = username
+    session["password"] = password
+    return redirect(url_for("welcome"))
+
+
+@app.route("/welcome")
+def welcome():
+    if "password" not in session:
+        return redirect(url_for("home"))
+    return render_template("welcome.html", username=session.get("username", ""),
+                           password=session["password"])
+
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("home"))
+
+
+@app.route("/healthz")
+def healthz():
+    return "ok\n", 200
