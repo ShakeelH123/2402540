@@ -5,6 +5,7 @@ import time
 
 import psycopg2
 from flask import Flask, redirect, render_template, request, session, url_for
+from flask_wtf.csrf import CSRFProtect
 
 from policy import MAX_LENGTH, MIN_LENGTH, check_password
 
@@ -21,6 +22,10 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
 )
+
+# CSRF protection for every state-changing request. Each form carries a
+# token; requests without a valid one are rejected with HTTP 400.
+csrf = CSRFProtect(app)
 
 DB = dict(host=os.environ.get("PGHOST", "db"),
           dbname=os.environ.get("PGDATABASE", "appdb"),
@@ -58,7 +63,7 @@ def validate(username, password):
     return check_password(password, username, is_common)
 
 
-@app.route("/")
+@app.get("/")
 def home():
     return render_template("home.html", min=MIN_LENGTH, max=MAX_LENGTH)
 
@@ -77,11 +82,13 @@ def login():
     return redirect(url_for("welcome"))
 
 
-@app.route("/register", methods=["GET", "POST"])
-def register():
-    if request.method == "GET":
-        return render_template("register.html", min=MIN_LENGTH, max=MAX_LENGTH)
+@app.get("/register")
+def register_form():
+    return render_template("register.html", min=MIN_LENGTH, max=MAX_LENGTH)
 
+
+@app.post("/register")
+def register():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
     errors = validate(username, password)
@@ -97,7 +104,7 @@ def register():
     return redirect(url_for("welcome"))
 
 
-@app.route("/welcome")
+@app.get("/welcome")
 def welcome():
     if "password" not in session:
         return redirect(url_for("home"))
@@ -111,6 +118,6 @@ def logout():
     return redirect(url_for("home"))
 
 
-@app.route("/healthz")
+@app.get("/healthz")
 def healthz():
     return "ok\n", 200

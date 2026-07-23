@@ -9,7 +9,25 @@ pass=0; fail=0
 ok()  { echo "  [ PASS ] $1"; pass=$((pass+1)); }
 bad() { echo "  [ FAIL ] $1"; fail=$((fail+1)); }
 
-code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
+JAR="$(mktemp)"
+trap 'rm -f "$JAR"' EXIT
+
+# Fetch a page and extract its CSRF token, keeping the session cookie.
+csrf() {
+  curl -sk -c "$JAR" -b "$JAR" "https://127.0.0.1$1" \
+    | sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' | head -1
+}
+
+# POST a form with a valid CSRF token; echoes the HTTP status code.
+form_post() {
+  local path="$1" user="$2" pass="$3" token
+  token="$(csrf /)"
+  curl -sk -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" \
+       --data-urlencode "csrf_token=$token" \
+       --data-urlencode "username=$user" \
+       --data-urlencode "password=$pass" \
+       "https://127.0.0.1$path"
+}
 
 echo
 echo "== Q2  Self-signed HTTPS on https://127.0.0.1 ======================="
@@ -24,14 +42,17 @@ curl -sk https://127.0.0.1/ | grep -q 'name="password"' \
 
 echo
 echo "== Q4c Backend password policy (C7 Level 1) ========================="
-c=$(code -d "username=admin&password=short" https://127.0.0.1/login)
+c=$(form_post /login admin short)
 [ "$c" = "400" ] && ok "too short rejected, stays on home page" || bad "short password: got $c"
 
-c=$(code -d "username=admin&password=password123" https://127.0.0.1/login)
+c=$(form_post /login admin password123)
 [ "$c" = "400" ] && ok "common password rejected (NCSC 100k list)" || bad "common password: got $c"
 
-c=$(code -d "username=admin&password=$GOOD" https://127.0.0.1/login)
+c=$(form_post /login admin "$GOOD")
 [ "$c" = "302" ] && ok "compliant password accepted, redirects to welcome" || bad "good password: got $c"
+
+c=$(curl -sk -o /dev/null -w '%{http_code}' -d "username=admin&password=$GOOD" https://127.0.0.1/login)
+[ "$c" = "400" ] && ok "post without a CSRF token is rejected" || bad "missing CSRF token: got $c"
 
 echo
 echo "== Q4e Common-password corpus loaded ================================"

@@ -5,6 +5,7 @@
 <p>Your password is: <code>{{ password }}</code></p>
 
 <form method="post" action="{{ url_for('logout') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button type="submit">Logout</button>
 </form>
 {% endblock %}

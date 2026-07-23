@@ -168,11 +168,19 @@ Q3 server.
 
 ## Testing the policy by hand
 
+Every POST is CSRF-protected, so a token has to be fetched first:
+
 ```bash
-curl -sk -o /dev/null -w '%{http_code}\n' -d "username=admin&password=short"       https://127.0.0.1/login  # 400
-curl -sk -o /dev/null -w '%{http_code}\n' -d "username=admin&password=password123" https://127.0.0.1/login  # 400 (common)
-curl -sk -o /dev/null -w '%{http_code}\n' -d "username=admin&password=2402540@SIT.singaporetech.edu.sg" https://127.0.0.1/login  # 302
+JAR=$(mktemp)
+TOKEN=$(curl -sk -c $JAR -b $JAR https://127.0.0.1/ \
+        | sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' | head -1)
+
+curl -sk -o /dev/null -w '%{http_code}\n' -c $JAR -b $JAR \
+     --data-urlencode "csrf_token=$TOKEN" -d "username=admin&password=short" \
+     https://127.0.0.1/login          # 400
 ```
+
+`./scripts/verify.sh` does all of this for you.
 
 Unit tests, no containers needed:
 
@@ -312,6 +320,8 @@ fixed during development rather than being left for the final scan:
 | Container ran as root | `webapp/Dockerfile` | dedicated `appuser` (UID 10001) on unprivileged ports 8443/8080, published as 443/8080 |
 | Unused export flagged by ESLint | `webapp/static/policy.js` | script self-initialises from a `data-errors` attribute, removing the inline `<script>` from the templates |
 | Session cookie unusable over the HTTP test listener | `webapp/app.py` | `SESSION_COOKIE_SECURE` defaults to **true**; only the test-only HTTP service overrides it |
+| **Hotspot: CSRF protection disabled** (`python:S4502`, HIGH) | `webapp/app.py` | `CSRFProtect(app)` from Flask-WTF; every form carries a `csrf_token` and untokened posts get HTTP 400 |
+| **Hotspot: route mixes safe and unsafe HTTP methods** (HIGH) | `webapp/app.py` | `/register` split into separate `@app.get` and `@app.post` handlers; all other routes pinned to a single method |
 
 Re-run the scan after any change:
 

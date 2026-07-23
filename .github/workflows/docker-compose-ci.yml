@@ -50,9 +50,14 @@ jobs:
 
       - name: Q4c - backend enforces the C7 Level 1 policy
         run: |
+          JAR=$(mktemp)
           check() {  # $1 = password, $2 = expected status
-            code=$(curl -sk -o /dev/null -w '%{http_code}' \
-                   -d "username=admin&password=$1" https://127.0.0.1/login)
+            token=$(curl -sk -c $JAR -b $JAR https://127.0.0.1/ \
+                    | sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' | head -1)
+            code=$(curl -sk -o /dev/null -w '%{http_code}' -c $JAR -b $JAR \
+                   --data-urlencode "csrf_token=$token" \
+                   --data-urlencode "username=admin" \
+                   --data-urlencode "password=$1" https://127.0.0.1/login)
             echo "$1 -> $code (expected $2)"
             [ "$code" = "$2" ]
           }
