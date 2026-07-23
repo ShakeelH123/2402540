@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block heading %}Welcome{% endblock %}
+{% block content %}
+<p>Signed in as <strong>{{ username }}</strong>.</p>
+<p>Your password is: <code>{{ password }}</code></p>
+
+<form method="post" action="{{ url_for('logout') }}">
+  <button type="submit">Logout</button>
+</form>
+{% endblock %}
