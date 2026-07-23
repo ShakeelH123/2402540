@@ -1,0 +1,17 @@
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Runtime data (the git server uses a named docker volume, not a bind mount)
+data/
+*.log
+
+# Build output
+2402540.zip
+
+# NOTE: certs/ and auth/ are intentionally COMMITTED so that
+# "sudo docker-compose up" works without any preparation step.
+# In a real production repository these would never be committed.

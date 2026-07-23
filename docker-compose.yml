@@ -1,0 +1,113 @@
+# =====================================================================
+#  2402540 - Muhammad Shakeel Haikel Bin Muhammad Sani
+#  2402540@SIT.singaporetech.edu.sg
+#
+#  Bring the whole environment up with:      sudo docker-compose up
+#
+#  Q1  web        : nginx web server, admin account (HTTP Basic Auth)
+#                   user = admin
+#                   pass = 2402540@SIT.singaporetech.edu.sg
+#  Q2  web        : self-signed HTTPS certificate for https://127.0.0.1
+#  Q3  git-server : local git server (Gitea) + git identity config
+#
+#  No image builds and no runtime downloads are required - the TLS
+#  certificate and the htpasswd file are already in this repository.
+# =====================================================================
+version: "3.8"
+
+services:
+
+  # ------------------------------------------------------------------
+  # Q1 + Q2 : Web server with self-signed TLS and admin basic auth
+  # ------------------------------------------------------------------
+  web:
+    image: nginx:1.27-alpine
+    container_name: sit_web
+    hostname: web
+    restart: unless-stopped
+    ports:
+      - "80:80"      # redirects to HTTPS
+      - "443:443"    # https://127.0.0.1
+    volumes:
+      - ./nginx/conf.d/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/html:/usr/share/nginx/html:ro
+      - ./certs:/etc/nginx/certs:ro
+      - ./auth:/etc/nginx/auth:ro
+    environment:
+      - TZ=Asia/Singapore
+      - WEB_ADMIN_USER=admin
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - sitnet
+
+  # ------------------------------------------------------------------
+  # Q3 : Local git server (Gitea) - web UI on 3000, SSH on 2222
+  # ------------------------------------------------------------------
+  git-server:
+    image: gitea/gitea:1.22
+    container_name: sit_git
+    hostname: git-server
+    restart: unless-stopped
+    ports:
+      - "3000:3000"   # http://127.0.0.1:3000  (git over HTTP + web UI)
+      - "2222:22"     # git over SSH
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - TZ=Asia/Singapore
+      - GITEA__security__INSTALL_LOCK=true
+      - GITEA__database__DB_TYPE=sqlite3
+      - GITEA__database__PATH=/data/gitea/gitea.db
+      - GITEA__server__DOMAIN=127.0.0.1
+      - GITEA__server__ROOT_URL=http://127.0.0.1:3000/
+      - GITEA__server__SSH_DOMAIN=127.0.0.1
+      - GITEA__server__SSH_PORT=2222
+      - GITEA__server__START_SSH_SERVER=true
+      - GITEA__service__DISABLE_REGISTRATION=true
+      - GITEA__service__REQUIRE_SIGNIN_VIEW=false
+      - GITEA__repository__DEFAULT_BRANCH=main
+    volumes:
+      - gitea-data:/data
+      - ./git-server/gitconfig:/data/git/.gitconfig
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - sitnet
+
+  # ------------------------------------------------------------------
+  # Q3 : one-shot side-car that provisions the git admin account
+  #      and the git identity (name / email)
+  # ------------------------------------------------------------------
+  git-init:
+    image: gitea/gitea:1.22
+    container_name: sit_git_init
+    user: "1000:1000"
+    depends_on:
+      - git-server
+    restart: "no"
+    entrypoint: ["/bin/sh", "/init-git.sh"]
+    volumes:
+      - gitea-data:/data
+      - ./git-server/init-git.sh:/init-git.sh:ro
+    environment:
+      - TZ=Asia/Singapore
+    networks:
+      - sitnet
+
+volumes:
+  gitea-data:
+    name: sit_gitea_data
+
+networks:
+  sitnet:
+    name: sit_network
+    driver: bridge

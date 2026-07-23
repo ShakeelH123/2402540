@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2402540 &middot; Secure Web Server</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #0d1117; color: #e6edf3;
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    padding: 2rem;
+  }
+  .card {
+    width: 100%; max-width: 620px; background: #161b22;
+    border: 1px solid #30363d; border-radius: 10px; padding: 2rem 2.25rem;
+  }
+  h1 { margin: 0 0 .25rem; font-size: 1.35rem; letter-spacing: -.02em; }
+  .sub { color: #8b949e; font-size: .85rem; margin-bottom: 1.75rem; }
+  .badge {
+    display: inline-block; background: #1f6feb22; color: #58a6ff;
+    border: 1px solid #1f6feb55; border-radius: 999px;
+    padding: .15rem .7rem; font-size: .72rem; margin-bottom: 1rem;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  td { padding: .55rem 0; border-bottom: 1px solid #21262d; vertical-align: top; }
+  td:first-child { color: #8b949e; width: 42%; }
+  tr:last-child td { border-bottom: 0; }
+  .ok { color: #3fb950; }
+  a { color: #58a6ff; }
+  footer { margin-top: 1.5rem; font-size: .75rem; color: #6e7681; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">TLS &middot; self-signed</span>
+    <h1>Web server is up and running</h1>
+    <p class="sub">nginx container served over HTTPS at https://127.0.0.1</p>
+
+    <table>
+      <tr><td>Student ID</td><td>2402540</td></tr>
+      <tr><td>Name</td><td>Muhammad Shakeel Haikel Bin Muhammad Sani</td></tr>
+      <tr><td>Email</td><td>2402540@SIT.singaporetech.edu.sg</td></tr>
+      <tr><td>HTTPS endpoint</td><td><a href="https://127.0.0.1/">https://127.0.0.1/</a></td></tr>
+      <tr><td>HTTP (port 80)</td><td>301 &rarr; HTTPS</td></tr>
+      <tr><td>Authentication</td><td>HTTP Basic &mdash; user <code>admin</code></td></tr>
+      <tr><td>Certificate</td><td>Self-signed X.509, SAN = IP:127.0.0.1</td></tr>
+      <tr><td>Local git server</td><td><a href="http://127.0.0.1:3000/">http://127.0.0.1:3000/</a> (Gitea)</td></tr>
+      <tr><td>Status</td><td class="ok">&#10003; All services running</td></tr>
+    </table>
+
+    <footer>ICT &middot; Information Security &middot; Singapore Institute of Technology</footer>
+  </main>
+</body>
+</html>

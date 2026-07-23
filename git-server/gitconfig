@@ -1,0 +1,11 @@
+[user]
+	name = Muhammad Shakeel Haikel Bin Muhammad Sani
+	email = 2402540@SIT.singaporetech.edu.sg
+[init]
+	defaultBranch = main
+[safe]
+	directory = *
+[core]
+	autocrlf = input
+[push]
+	default = simple

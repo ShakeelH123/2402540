@@ -1,0 +1,26 @@
+[ req ]
+default_bits        = 2048
+prompt              = no
+default_md          = sha256
+distinguished_name  = dn
+x509_extensions     = v3_req
+
+[ dn ]
+C  = SG
+ST = Singapore
+L  = Singapore
+O  = Singapore Institute of Technology
+OU = ICT Information Security
+CN = 127.0.0.1
+
+[ v3_req ]
+basicConstraints = critical, CA:FALSE
+keyUsage         = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName   = @alt_names
+
+[ alt_names ]
+IP.1  = 127.0.0.1
+IP.2  = 0.0.0.0
+DNS.1 = localhost
+DNS.2 = 127.0.0.1

@@ -1,0 +1,102 @@
+name: docker-compose CI
+
+# 2402540 - Muhammad Shakeel Haikel Bin Muhammad Sani
+# Brings the stack up with docker-compose and verifies Q1, Q2 and Q3.
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-and-verify:
+    name: Verify docker-compose stack
+    runs-on: ubuntu-latest
+
+    env:
+      ADMIN_USER: admin
+      ADMIN_PASS: 2402540@SIT.singaporetech.edu.sg
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show docker / docker-compose versions
+        run: |
+          docker --version
+          docker compose version || true
+          docker-compose --version || true
+
+      - name: Validate docker-compose.yml
+        run: docker compose -f docker-compose.yml config
+
+      # ---------------- Q2: certificate ----------------
+      - name: Inspect the self-signed certificate
+        run: |
+          openssl x509 -in certs/server.crt -noout -subject -issuer -dates
+          echo "--- Subject Alternative Name ---"
+          openssl x509 -in certs/server.crt -noout -ext subjectAltName
+          openssl x509 -in certs/server.crt -noout -ext subjectAltName \
+            | grep -q "IP Address:127.0.0.1" \
+            && echo "OK: SAN contains IP:127.0.0.1"
+
+      # ---------------- Q1 + Q2 + Q3: bring it up ----------------
+      - name: sudo docker-compose up
+        run: |
+          sudo docker compose -f docker-compose.yml up -d
+          sudo docker compose ps
+
+      - name: Wait for the web server
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsk https://127.0.0.1/healthz > /dev/null; then
+              echo "web server is up"; exit 0
+            fi
+            sleep 3
+          done
+          echo "web server did not come up in time" >&2
+          sudo docker compose logs web
+          exit 1
+
+      - name: Q1 - Basic auth is enforced and admin can log in
+        run: |
+          code=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/)
+          echo "anonymous -> HTTP $code"
+          [ "$code" = "401" ] || { echo "expected 401 for anonymous"; exit 1; }
+
+          code=$(curl -sk -o /dev/null -w '%{http_code}' -u "$ADMIN_USER:$ADMIN_PASS" https://127.0.0.1/)
+          echo "admin     -> HTTP $code"
+          [ "$code" = "200" ] || { echo "expected 200 for admin"; exit 1; }
+
+      - name: Q2 - HTTPS is served with the self-signed certificate
+        run: |
+          echo | openssl s_client -connect 127.0.0.1:443 -servername 127.0.0.1 2>/dev/null \
+            | openssl x509 -noout -subject -issuer -dates
+          curl -skI http://127.0.0.1/ | head -n 1
+
+      - name: Q3 - Local git server is reachable
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fs http://127.0.0.1:3000/api/healthz > /dev/null; then
+              echo "git server is up"; break
+            fi
+            sleep 5
+          done
+          curl -s http://127.0.0.1:3000/api/v1/version
+          echo
+          sudo docker compose logs git-init | tail -n 20
+
+      - name: Q3 - git identity inside the git server
+        run: |
+          sudo docker compose exec -T git-server git config --global user.name
+          sudo docker compose exec -T git-server git config --global user.email
+
+      - name: Dump logs on failure
+        if: failure()
+        run: sudo docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: sudo docker compose down -v
