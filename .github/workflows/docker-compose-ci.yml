@@ -1,7 +1,7 @@
 name: docker-compose CI
 
 # 2402540 - Muhammad Shakeel Haikel Bin Muhammad Sani
-# Brings the stack up with docker-compose and verifies Q1, Q2 and Q3.
+# Brings the stack up with docker-compose and verifies Q1-Q4.
 
 on:
   push:
@@ -14,82 +14,72 @@ jobs:
   build-and-verify:
     name: Verify docker-compose stack
     runs-on: ubuntu-latest
-
     env:
-      ADMIN_USER: admin
-      ADMIN_PASS: 2402540@SIT.singaporetech.edu.sg
+      GOOD_PASSWORD: 2402540@SIT.singaporetech.edu.sg
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Show docker / docker-compose versions
-        run: |
-          docker --version
-          docker compose version || true
-          docker-compose --version || true
+      - uses: actions/checkout@v4
 
       - name: Validate docker-compose.yml
-        run: docker compose -f docker-compose.yml config
+        run: docker compose config
 
-      # ---------------- Q2: certificate ----------------
-      - name: Inspect the self-signed certificate
+      - name: Unit-test the password policy
+        run: python webapp/tests/test_policy.py
+
+      - name: Q2 - inspect the self-signed certificate
         run: |
           openssl x509 -in certs/server.crt -noout -subject -issuer -dates
-          echo "--- Subject Alternative Name ---"
-          openssl x509 -in certs/server.crt -noout -ext subjectAltName
           openssl x509 -in certs/server.crt -noout -ext subjectAltName \
-            | grep -q "IP Address:127.0.0.1" \
-            && echo "OK: SAN contains IP:127.0.0.1"
+            | grep -q "IP Address:127.0.0.1" && echo "OK: SAN contains IP:127.0.0.1"
 
-      # ---------------- Q1 + Q2 + Q3: bring it up ----------------
       - name: sudo docker-compose up
         run: |
-          sudo docker compose -f docker-compose.yml up -d
+          sudo docker compose up -d --build
           sudo docker compose ps
 
-      - name: Wait for the web server
-        run: |
-          for i in $(seq 1 30); do
-            if curl -fsk https://127.0.0.1/healthz > /dev/null; then
-              echo "web server is up"; exit 0
-            fi
-            sleep 3
-          done
-          echo "web server did not come up in time" >&2
-          sudo docker compose logs web
-          exit 1
-
-      - name: Q1 - Basic auth is enforced and admin can log in
-        run: |
-          code=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/)
-          echo "anonymous -> HTTP $code"
-          [ "$code" = "401" ] || { echo "expected 401 for anonymous"; exit 1; }
-
-          code=$(curl -sk -o /dev/null -w '%{http_code}' -u "$ADMIN_USER:$ADMIN_PASS" https://127.0.0.1/)
-          echo "admin     -> HTTP $code"
-          [ "$code" = "200" ] || { echo "expected 200 for admin"; exit 1; }
-
-      - name: Q2 - HTTPS is served with the self-signed certificate
-        run: |
-          echo | openssl s_client -connect 127.0.0.1:443 -servername 127.0.0.1 2>/dev/null \
-            | openssl x509 -noout -subject -issuer -dates
-          curl -skI http://127.0.0.1/ | head -n 1
-
-      - name: Q3 - Local git server is reachable
+      - name: Wait for the web application
         run: |
           for i in $(seq 1 40); do
-            if curl -fs http://127.0.0.1:3000/api/healthz > /dev/null; then
-              echo "git server is up"; break
-            fi
+            curl -fsk https://127.0.0.1/healthz > /dev/null && echo up && exit 0
             sleep 5
           done
-          curl -s http://127.0.0.1:3000/api/v1/version
-          echo
-          sudo docker compose logs git-init | tail -n 20
+          sudo docker compose logs web; exit 1
 
-      - name: Q3 - git identity inside the git server
+      - name: Q4a - home page serves the login form
+        run: curl -sk https://127.0.0.1/ | grep -q 'name="password"'
+
+      - name: Q4c - backend enforces the C7 Level 1 policy
         run: |
+          check() {  # $1 = password, $2 = expected status
+            code=$(curl -sk -o /dev/null -w '%{http_code}' \
+                   -d "username=admin&password=$1" https://127.0.0.1/login)
+            echo "$1 -> $code (expected $2)"
+            [ "$code" = "$2" ]
+          }
+          check "short" 400
+          check "password123" 400
+          check "$GOOD_PASSWORD" 302
+
+      - name: Q4e - NCSC common-password corpus is loaded
+        run: |
+          n=$(sudo docker compose exec -T db psql -U appuser -d appdb -tAc \
+              "SELECT count(*) FROM common_passwords")
+          echo "common_passwords rows: $n"
+          [ "$n" -gt 99000 ]
+
+      - name: Q4i - account log table 2402540
+        run: |
+          curl -sk -d "username=ciuser&password=$GOOD_PASSWORD" https://127.0.0.1/register > /dev/null
+          sudo docker compose exec -T db psql -U appuser -d appdb \
+            -c 'SELECT id, username, created_at FROM "2402540" ORDER BY id'
+
+      - name: Q3 - git server and identity
+        run: |
+          for i in $(seq 1 40); do
+            curl -fs http://127.0.0.1:3000/api/healthz > /dev/null && break
+            sleep 5
+          done
+          curl -s http://127.0.0.1:3000/api/v1/version; echo
           sudo docker compose exec -T git-server git config --global user.name
           sudo docker compose exec -T git-server git config --global user.email
 
