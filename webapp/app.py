@@ -9,9 +9,18 @@ from flask import Flask, redirect, render_template, request, session, url_for
 from policy import MAX_LENGTH, MIN_LENGTH, check_password
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "change-me")
-app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,
-                  SESSION_COOKIE_SAMESITE="Lax")
+
+# No fallback value: a hard-coded default secret would be a real
+# vulnerability, so the application refuses to start without one.
+app.secret_key = os.environ["SECRET_KEY"]
+# Secure defaults. SESSION_COOKIE_SECURE is switchable only so that the
+# Q5 UI tests can drive the plain-HTTP listener; the HTTPS service that
+# users actually reach leaves it at its default of True.
+app.config.update(
+    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+)
 
 DB = dict(host=os.environ.get("PGHOST", "db"),
           dbname=os.environ.get("PGDATABASE", "appdb"),

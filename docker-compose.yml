@@ -25,8 +25,12 @@ services:
     container_name: sit_web
     hostname: web
     restart: unless-stopped
+    command: ["gunicorn", "--bind", "0.0.0.0:8443",
+              "--certfile", "/certs/server.crt",
+              "--keyfile", "/certs/server.key",
+              "--access-logfile", "-", "app:app"]
     ports:
-      - "443:443"    # https://127.0.0.1
+      - "443:8443"   # https://127.0.0.1
     volumes:
       - ./certs:/certs:ro
     environment:
@@ -36,6 +40,35 @@ services:
       - PGUSER=appuser
       - PGPASSWORD=2402540@SIT.singaporetech.edu.sg
       - SECRET_KEY=2402540-secure-software-development
+    depends_on:
+      - db
+    networks:
+      - sitnet
+
+  # ------------------------------------------------------------------
+  # Q5 : same application over plain HTTP, used by the UI tests
+  #      (Selenium/Playwright against a self-signed certificate is
+  #      needlessly fragile, so the tests drive this listener instead)
+  # ------------------------------------------------------------------
+  web-http:
+    build: ./webapp
+    container_name: sit_web_http
+    hostname: web-http
+    restart: unless-stopped
+    command: ["gunicorn", "--bind", "0.0.0.0:8080",
+              "--access-logfile", "-", "app:app"]
+    ports:
+      - "8080:8080"  # http://127.0.0.1:8080
+    environment:
+      - TZ=Asia/Singapore
+      - PGHOST=db
+      - PGDATABASE=appdb
+      - PGUSER=appuser
+      - PGPASSWORD=2402540@SIT.singaporetech.edu.sg
+      - SECRET_KEY=2402540-secure-software-development
+      # Plain HTTP listener for the UI tests only, so the Secure flag on the
+      # session cookie must be off here. The HTTPS service above keeps it on.
+      - SESSION_COOKIE_SECURE=false
     depends_on:
       - db
     networks:
@@ -124,11 +157,76 @@ services:
     networks:
       - sitnet
 
+  # ------------------------------------------------------------------
+  # Q7 : SonarQube (community) backed by the same PostgreSQL instance
+  # ------------------------------------------------------------------
+  sonarqube:
+    image: sonarqube:lts-community
+    container_name: sit_sonarqube
+    hostname: sonarqube
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Singapore
+      - SONAR_JDBC_URL=jdbc:postgresql://db:5432/sonarqube
+      - SONAR_JDBC_USERNAME=appuser
+      - SONAR_JDBC_PASSWORD=2402540@SIT.singaporetech.edu.sg
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+      - sonar-logs:/opt/sonarqube/logs
+      - sonar-extensions:/opt/sonarqube/extensions
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    depends_on:
+      - db
+    networks:
+      - sitnet
+
+  # ------------------------------------------------------------------
+  # Q7 : TLS front end so SonarQube is reachable on https://127.0.0.1:9000
+  # ------------------------------------------------------------------
+  sonar-proxy:
+    image: nginx:1.27-alpine
+    container_name: sit_sonar_proxy
+    hostname: sonar-proxy
+    restart: unless-stopped
+    ports:
+      - "9000:9000"  # https://127.0.0.1:9000
+    volumes:
+      - ./sonar/proxy/sonarqube.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      - sonarqube
+    networks:
+      - sitnet
+
+  # ------------------------------------------------------------------
+  # Q7 : one-shot side-car that sets the SonarQube admin password
+  # ------------------------------------------------------------------
+  sonar-init:
+    image: curlimages/curl:8.10.1
+    container_name: sit_sonar_init
+    restart: "no"
+    entrypoint: ["/bin/sh", "/init-sonar.sh"]
+    volumes:
+      - ./sonar/init-sonar.sh:/init-sonar.sh:ro
+    depends_on:
+      - sonarqube
+    networks:
+      - sitnet
+
 volumes:
   gitea-data:
     name: sit_gitea_data
   db-data:
     name: sit_db_data
+  sonar-data:
+    name: sit_sonar_data
+  sonar-logs:
+    name: sit_sonar_logs
+  sonar-extensions:
+    name: sit_sonar_extensions
 
 networks:
   sitnet:
