@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-LOGIN="admin"
+LOGIN="sitadmin"
 PASS="2402540@SIT.singaporetech.edu.sg"
 FULL_NAME="Muhammad Shakeel Haikel Bin Muhammad Sani"
 EMAIL="2402540@SIT.singaporetech.edu.sg"

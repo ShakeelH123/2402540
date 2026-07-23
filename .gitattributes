@@ -1,0 +1,7 @@
+*.sh text eol=lf
+*.cnf text eol=lf
+*.yml text eol=lf
+gitconfig text eol=lf
+*.crt text eol=lf
+*.key text eol=lf
+*.pem text eol=lf

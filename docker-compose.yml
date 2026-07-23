@@ -13,7 +13,9 @@
 #  No image builds and no runtime downloads are required - the TLS
 #  certificate and the htpasswd file are already in this repository.
 # =====================================================================
-version: "3.8"
+# NOTE: the top-level "version" key has been removed - it is obsolete in
+#       Compose V2 and only produces a warning. Compose V1 also runs fine
+#       without it.
 
 services:
 
@@ -67,7 +69,6 @@ services:
       - GITEA__server__ROOT_URL=http://127.0.0.1:3000/
       - GITEA__server__SSH_DOMAIN=127.0.0.1
       - GITEA__server__SSH_PORT=2222
-      - GITEA__server__START_SSH_SERVER=true
       - GITEA__service__DISABLE_REGISTRATION=true
       - GITEA__service__REQUIRE_SIGNIN_VIEW=false
       - GITEA__repository__DEFAULT_BRANCH=main
@@ -75,7 +76,7 @@ services:
       - gitea-data:/data
       - ./git-server/gitconfig:/data/git/.gitconfig
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/healthz || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/healthz || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10

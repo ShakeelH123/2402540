@@ -7,7 +7,7 @@
 # ---------------------------------------------------------------
 set -u
 
-USER_NAME="admin"
+USER_NAME="admin"          # Q1 web-server basic auth
 PASS="2402540@SIT.singaporetech.edu.sg"
 pass=0; fail=0
 

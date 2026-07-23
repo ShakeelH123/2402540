@@ -34,7 +34,7 @@ To verify from a second terminal:
 | Web server (HTTPS) | https://127.0.0.1/ | `admin` / `2402540@SIT.singaporetech.edu.sg` |
 | Web server (HTTP)  | http://127.0.0.1/ → 301 redirect to HTTPS | — |
 | Health probe       | https://127.0.0.1/healthz | no auth |
-| Local git server   | http://127.0.0.1:3000/ | `admin` / `2402540@SIT.singaporetech.edu.sg` |
+| Local git server   | http://127.0.0.1:3000/ | `sitadmin` / `2402540@SIT.singaporetech.edu.sg` |
 | Git over SSH       | `ssh://git@127.0.0.1:2222/` | — |
 
 The browser will show a certificate warning because the certificate is
@@ -112,6 +112,11 @@ The one-shot side-car `git-init` runs `git-server/init-git.sh`, which:
 2. creates the administrator account,
 3. sets the global git identity inside the container.
 
+> **Why `sitadmin` and not `admin`?** Gitea keeps `admin` on its list of
+> reserved usernames and refuses to create it (`CreateUser: name is
+> reserved`). The web server's basic-auth account in Q1 is still exactly
+> `admin` as required — only the Gitea login differs.
+
 Configured git account:
 
 ```
@@ -176,9 +181,13 @@ and covers the same checks as `scripts/verify.sh`:
 
 ## Troubleshooting
 
-**Port already in use** — something is already on 80/443/3000. Find it with
-`sudo ss -lntp | grep -E ':(80|443|3000)'` and stop it, or change the left-hand
-side of the port mappings in `docker-compose.yml`.
+**Port already in use** — the stack needs 80, 443, 3000 and 2222 free on the
+host. Find the offender with `sudo ss -lntp | grep -E ':(80|443|3000|2222)'`
+(Linux) or `netstat -ano | findstr ":3000"` (Windows), then stop it. Other
+docker projects are the usual cause — `docker ps -a` will show them.
+Alternatively change the **left-hand** side of a port mapping in
+`docker-compose.yml` (e.g. `"3001:3000"`); if you move 3000, update
+`GITEA__server__ROOT_URL` to match.
 
 **Permission denied on the scripts** — `chmod +x scripts/*.sh git-server/*.sh`.
 
