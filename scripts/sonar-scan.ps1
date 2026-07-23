@@ -39,5 +39,9 @@ docker run --rm --network sit_network `
     -e SONAR_TOKEN="$token" `
     sonarsource/sonar-scanner-cli
 
+if ($LASTEXITCODE -ne 0) {
+    throw "The scanner failed with exit code $LASTEXITCODE - see the output above."
+}
+
 Write-Host ""
-Write-Host "[+] Done - open $host9000/dashboard?id=2402540-webapp"
+Write-Host "[+] Analysis submitted - open $host9000/dashboard?id=2402540-webapp"

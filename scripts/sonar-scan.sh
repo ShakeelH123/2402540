@@ -36,4 +36,4 @@ docker run --rm --network sit_network \
   sonarsource/sonar-scanner-cli
 
 echo
-echo "[+] Done - open $HOST/dashboard?id=2402540-webapp"
+echo "[+] Analysis submitted - open $HOST/dashboard?id=2402540-webapp"
