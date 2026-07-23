@@ -1,0 +1,199 @@
+name: CI - integration, dependency check, UI and security scanning
+
+# =====================================================================
+#  2402540 - Muhammad Shakeel Haikel Bin Muhammad Sani
+#
+#  Q5 : integration testing, dependency checking and UI testing over
+#       HTTP against the web application written in Q4.
+#  Q6 : ESLint security scanning of the front-end code.
+# =====================================================================
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  APP_URL: http://127.0.0.1:8080
+  GOOD_PASSWORD: 2402540@SIT.singaporetech.edu.sg
+
+jobs:
+
+  # ------------------------------------------------------------------
+  # Q5 (a) - dependency checking
+  # ------------------------------------------------------------------
+  dependency-check:
+    name: Dependency check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Audit Python dependencies (pip-audit / OSV + PyPI advisories)
+        run: |
+          pip install pip-audit
+          pip-audit --requirement webapp/requirements.txt --strict
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Audit npm dependencies
+        run: |
+          npm ci
+          npm audit --audit-level=high
+
+      - name: OWASP Dependency-Check (SCA report)
+        uses: dependency-check/Dependency-Check_Action@main
+        with:
+          project: "2402540-webapp"
+          path: "."
+          format: "HTML"
+          args: >
+            --failOnCVSS 7
+            --enableExperimental
+        continue-on-error: true
+
+      - name: Upload the Dependency-Check report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-check-report
+          path: reports/
+          if-no-files-found: ignore
+
+  # ------------------------------------------------------------------
+  # Q6 - ESLint security scanning
+  # ------------------------------------------------------------------
+  eslint-security:
+    name: ESLint security scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install
+        run: npm ci
+
+      - name: ESLint (eslint-plugin-security + no-unsanitized)
+        run: npx eslint webapp/static --max-warnings 0
+
+      - name: Produce a JSON report
+        if: always()
+        run: npx eslint webapp/static -f json -o eslint-report.json || true
+
+      - name: Upload the ESLint report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eslint-report
+          path: eslint-report.json
+          if-no-files-found: ignore
+
+  # ------------------------------------------------------------------
+  # Q5 (b) - unit + integration testing against the running stack
+  # ------------------------------------------------------------------
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unit-test the password policy (no containers needed)
+        run: python webapp/tests/test_policy.py
+
+      - name: Start the stack
+        run: |
+          docker compose up -d --build web web-http db
+          docker compose ps
+
+      - name: Wait for the HTTP listener
+        run: |
+          for i in $(seq 1 40); do
+            curl -fs "$APP_URL/healthz" > /dev/null && echo up && exit 0
+            sleep 5
+          done
+          docker compose logs web-http db
+          exit 1
+
+      - name: Run the integration suite
+        run: |
+          pip install pytest requests
+          python -m pytest webapp/tests/test_integration.py -v
+
+      - name: Q4(e) - the NCSC corpus is loaded
+        run: |
+          n=$(docker compose exec -T db psql -U appuser -d appdb -tAc \
+              "SELECT count(*) FROM common_passwords")
+          echo "common_passwords rows: $n"
+          [ "$n" -gt 99000 ]
+
+      - name: Q4(i) - accounts are recorded in table 2402540
+        run: |
+          docker compose exec -T db psql -U appuser -d appdb \
+            -c 'SELECT id, username, created_at FROM "2402540" ORDER BY id'
+          n=$(docker compose exec -T db psql -U appuser -d appdb -tAc \
+              'SELECT count(*) FROM "2402540" WHERE username LIKE '"'"'itest-%'"'"'')
+          echo "accounts created by the integration suite: $n"
+          [ "$n" -ge 1 ]
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
+
+  # ------------------------------------------------------------------
+  # Q5 (c) - UI testing over HTTP with a real browser
+  # ------------------------------------------------------------------
+  ui-tests:
+    name: UI tests (Playwright over HTTP)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Start the stack
+        run: docker compose up -d --build web-http db
+
+      - name: Wait for the HTTP listener
+        run: |
+          for i in $(seq 1 40); do
+            curl -fs "$APP_URL/healthz" > /dev/null && echo up && exit 0
+            sleep 5
+          done
+          docker compose logs web-http db
+          exit 1
+
+      - name: Install Playwright
+        run: |
+          pip install pytest playwright
+          playwright install --with-deps chromium
+
+      - name: Run the UI suite
+        run: python -m pytest webapp/tests/test_ui.py -v
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
